@@ -84,7 +84,7 @@ echo ^<?xml version="1.0" encoding="UTF-16"?^>
 echo ^<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"^>
 echo   ^<Triggers^>
 echo     ^<CalendarTrigger^>
-echo       ^<StartBoundary^>2026-08-26T05:51:00^</StartBoundary^>
+echo       ^<StartBoundary^>2026-07-29T05:51:00^</StartBoundary^>
 echo       ^<Enabled^>true^</Enabled^>
 echo       ^<ScheduleByWeek^>
 echo         ^<DaysOfWeek^>^<Wednesday /^>^</DaysOfWeek^>
