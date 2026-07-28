@@ -1,0 +1,18 @@
+{
+  "name": "agente-reserva-parqueo",
+  "version": "1.0.0",
+  "description": "Agente automatizado para reservar parqueo en Parso Corporate Experience",
+  "main": "reservar-parqueo.js",
+  "scripts": {
+    "reservar": "node reservar-parqueo.js",
+    "reservar:headless": "node reservar-parqueo.js --headless"
+  },
+  "keywords": ["parqueo", "automatizacion", "playwright"],
+  "author": "hjimenezg",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "playwright": "^1.62.0"
+  }
+}
