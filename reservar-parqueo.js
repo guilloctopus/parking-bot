@@ -1,7 +1,9 @@
 /**
  * Agente de Reserva de Parqueo - Corporate Experience (Parso)
  * 
- * Automatiza la reserva del espacio B10 - Piso 1
+ * Automatiza la reserva del espacio B10 - Piso 1 (o B10 - BDP como alternativa)
+ * La reserva se hace para el mismo día de la SIGUIENTE semana.
+ * 
  * Ejecutar: node reservar-parqueo.js
  * 
  * Requiere: Chrome instalado en el sistema
@@ -13,12 +15,24 @@ const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 
+// Calcular la fecha objetivo: mismo día de la semana, próxima semana (+7 días)
+function getFechaObjetivo() {
+  const hoy = new Date();
+  const objetivo = new Date(hoy);
+  objetivo.setDate(hoy.getDate() + 7);
+  return objetivo;
+}
+
 const CONFIG = {
   url: 'https://app.corporateexperience.parso.co/',
   email: process.env.PARSO_EMAIL,
   password: process.env.PARSO_PASSWORD,
-  espacio: 'B10',
-  piso: 'Piso 1',
+  // Espacios en orden de prioridad
+  espacios: [
+    { nombre: 'B10', ubicacion: 'Piso 1' },
+    { nombre: 'B10', ubicacion: 'BDP' },
+  ],
+  fechaObjetivo: getFechaObjetivo(),
   screenshotsDir: path.join(__dirname, 'screenshots'),
   headless: process.argv.includes('--headless'),
   timeout: 30000,
@@ -92,33 +106,91 @@ async function navegarAParqueo(page) {
   await takeScreenshot(page, '04-seccion-parqueo');
 }
 
-async function reservarEspacio(page) {
-  console.log(`🎯 Buscando espacio ${CONFIG.espacio} en ${CONFIG.piso}...`);
+async function seleccionarFecha(page) {
+  const fecha = CONFIG.fechaObjetivo;
+  const dia = fecha.getDate();
+  const mes = fecha.toLocaleDateString('es-CR', { month: 'long' });
+  const fechaFormateada = fecha.toLocaleDateString('es-CR');
+  
+  console.log(`📅 Seleccionando fecha objetivo: ${fechaFormateada} (próxima semana)...`);
 
-  // Intentar seleccionar piso si hay selector
-  const pisoSelector = page.locator(`text=${CONFIG.piso}, option:has-text("${CONFIG.piso}"), button:has-text("${CONFIG.piso}")`).first();
+  // Intentar buscar un date picker o calendario
+  const dateInput = page.locator('input[type="date"], input[name*="date"], input[name*="fecha"], [class*="date-picker"], [class*="datepicker"]').first();
+  
   try {
-    await pisoSelector.click();
-    await page.waitForTimeout(2000);
-    console.log(`✅ Seleccioné ${CONFIG.piso}`);
+    await dateInput.waitFor({ timeout: 5000 });
+    // Si es un input date nativo, setear el valor directamente
+    const isoDate = fecha.toISOString().split('T')[0]; // YYYY-MM-DD
+    await dateInput.fill(isoDate);
+    console.log(`✅ Fecha establecida: ${isoDate}`);
   } catch (e) {
-    console.log(`ℹ️ No necesité seleccionar piso (puede que ya esté en ${CONFIG.piso})`);
+    // Si no hay input date, buscar un calendario visual
+    console.log('ℹ️ No hay input de fecha nativo, buscando calendario visual...');
+    
+    // Buscar botón de siguiente semana o navegar en calendario
+    const nextWeekBtn = page.locator('button:has-text("Siguiente"), button:has-text("Next"), [aria-label*="next"], [class*="next"]').first();
+    try {
+      await nextWeekBtn.click();
+      await page.waitForTimeout(1000);
+      console.log('✅ Navegué a la siguiente semana en el calendario');
+    } catch (e2) {
+      // Intentar click directo en el día
+      const diaBtn = page.locator(`text="${dia}", [data-day="${dia}"], td:has-text("${dia}"), button:has-text("${dia}")`).first();
+      try {
+        await diaBtn.click();
+        console.log(`✅ Seleccioné el día ${dia}`);
+      } catch (e3) {
+        console.log('⚠️ No pude seleccionar la fecha automáticamente. Puede que se seleccione manualmente.');
+      }
+    }
   }
 
-  await takeScreenshot(page, '05-piso-seleccionado');
+  await page.waitForTimeout(2000);
+  await takeScreenshot(page, '04b-fecha-seleccionada');
+}
 
-  // Buscar el espacio B10
-  const espacio = page.locator(`text=${CONFIG.espacio}, [data-space="${CONFIG.espacio}"], [title*="${CONFIG.espacio}"], button:has-text("${CONFIG.espacio}")`).first();
+async function reservarEspacio(page) {
+  for (const espacio of CONFIG.espacios) {
+    console.log(`\n🎯 Intentando espacio ${espacio.nombre} - ${espacio.ubicacion}...`);
+    
+    const exito = await intentarReservarEspacio(page, espacio);
+    if (exito) {
+      return true;
+    }
+    
+    console.log(`⚠️ No se pudo reservar ${espacio.nombre} - ${espacio.ubicacion}, probando alternativa...`);
+    await page.waitForTimeout(2000);
+  }
+
+  console.log('❌ No se pudo reservar ningún espacio disponible.');
+  return false;
+}
+
+async function intentarReservarEspacio(page, espacio) {
+  // Intentar seleccionar ubicación si hay selector
+  const ubicacionSelector = page.locator(`text=${espacio.ubicacion}, option:has-text("${espacio.ubicacion}"), button:has-text("${espacio.ubicacion}")`).first();
+  try {
+    await ubicacionSelector.click();
+    await page.waitForTimeout(2000);
+    console.log(`✅ Seleccioné ${espacio.ubicacion}`);
+  } catch (e) {
+    console.log(`ℹ️ No necesité seleccionar ubicación (puede que ya esté en ${espacio.ubicacion})`);
+  }
+
+  await takeScreenshot(page, `05-ubicacion-${espacio.ubicacion}`);
+
+  // Buscar el espacio
+  const espacioElement = page.locator(`text=${espacio.nombre}, [data-space="${espacio.nombre}"], [title*="${espacio.nombre}"], button:has-text("${espacio.nombre}")`).first();
 
   try {
-    await espacio.waitFor({ timeout: 10000 });
-    await espacio.click();
-    console.log(`✅ Seleccioné espacio ${CONFIG.espacio}`);
+    await espacioElement.waitFor({ timeout: 10000 });
+    await espacioElement.click();
+    console.log(`✅ Seleccioné espacio ${espacio.nombre}`);
     await page.waitForTimeout(2000);
-    await takeScreenshot(page, '06-espacio-seleccionado');
+    await takeScreenshot(page, `06-espacio-${espacio.nombre}-${espacio.ubicacion}`);
   } catch (e) {
-    console.log(`❌ No encontré el espacio ${CONFIG.espacio}. Puede que ya esté reservado.`);
-    await takeScreenshot(page, '06-espacio-no-encontrado');
+    console.log(`❌ No encontré el espacio ${espacio.nombre} en ${espacio.ubicacion}. Puede que no esté disponible.`);
+    await takeScreenshot(page, `06-espacio-no-disponible-${espacio.ubicacion}`);
     return false;
   }
 
@@ -131,7 +203,7 @@ async function reservarEspacio(page) {
     console.log('⏳ Confirmando reserva...');
     await page.waitForTimeout(3000);
     await takeScreenshot(page, '07-reserva-confirmada');
-    console.log('✅ ¡Reserva completada exitosamente!');
+    console.log(`✅ ¡Reserva completada! Espacio: ${espacio.nombre} - ${espacio.ubicacion}`);
     return true;
   } catch (e) {
     console.log('❌ No pude confirmar la reserva.');
@@ -147,8 +219,10 @@ async function main() {
   }
 
   console.log('🚗 Agente de Reserva de Parqueo - Parso Corporate Experience');
-  console.log(`📅 Fecha: ${new Date().toLocaleDateString('es-CR')}`);
-  console.log(`🎯 Espacio objetivo: ${CONFIG.espacio} - ${CONFIG.piso}`);
+  console.log(`📅 Hoy: ${new Date().toLocaleDateString('es-CR')}`);
+  console.log(`📅 Reserva para: ${CONFIG.fechaObjetivo.toLocaleDateString('es-CR')} (próxima semana)`);
+  console.log(`🎯 Espacios (por prioridad):`);
+  CONFIG.espacios.forEach((e, i) => console.log(`   ${i + 1}. ${e.nombre} - ${e.ubicacion}`));
   console.log(`👤 Usuario: ${CONFIG.email}`);
   console.log(`🖥️ Modo: ${CONFIG.headless ? 'headless' : 'con ventana visible'}`);
   console.log('---');
@@ -170,6 +244,7 @@ async function main() {
   try {
     await login(page);
     await navegarAParqueo(page);
+    await seleccionarFecha(page);
     const success = await reservarEspacio(page);
 
     if (success) {
