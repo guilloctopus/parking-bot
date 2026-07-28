@@ -3,26 +3,103 @@ REM ============================================
 REM Configurar Task Scheduler para reserva de parqueo
 REM Ejecutar como Administrador
 REM Jueves y Viernes a las 5:51 AM
+REM Con Wake Timer (despierta la PC del sleep)
 REM ============================================
 
 SET SCRIPT_PATH=%~dp0reservar-parqueo.js
 SET TASK_NAME=ReservaParqueoParso
+SET XML_JUEVES=%~dp0task-jueves.xml
+SET XML_VIERNES=%~dp0task-viernes.xml
 
 echo Creando tarea programada: %TASK_NAME%
 echo Script: %SCRIPT_PATH%
 echo Horario: Jueves y Viernes a las 5:51 AM
+echo Wake Timer: ACTIVADO (despierta la PC del sleep/hibernate)
+echo.
 
-REM Crear tarea para Jueves (día 4)
-schtasks /create /tn "%TASK_NAME%-Jueves" /tr "node \"%SCRIPT_PATH%\" --headless" /sc weekly /d THU /st 05:51 /f
+REM Generar XML para Jueves con WakeToRun
+(
+echo ^<?xml version="1.0" encoding="UTF-16"?^>
+echo ^<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"^>
+echo   ^<Triggers^>
+echo     ^<CalendarTrigger^>
+echo       ^<StartBoundary^>2026-01-01T05:51:00^</StartBoundary^>
+echo       ^<Enabled^>true^</Enabled^>
+echo       ^<ScheduleByWeek^>
+echo         ^<DaysOfWeek^>^<Thursday /^>^</DaysOfWeek^>
+echo         ^<WeeksInterval^>1^</WeeksInterval^>
+echo       ^</ScheduleByWeek^>
+echo     ^</CalendarTrigger^>
+echo   ^</Triggers^>
+echo   ^<Settings^>
+echo     ^<AllowStartOnDemand^>true^</AllowStartOnDemand^>
+echo     ^<WakeToRun^>true^</WakeToRun^>
+echo     ^<ExecutionTimeLimit^>PT10M^</ExecutionTimeLimit^>
+echo     ^<AllowHardTerminate^>true^</AllowHardTerminate^>
+echo   ^</Settings^>
+echo   ^<Actions^>
+echo     ^<Exec^>
+echo       ^<Command^>node^</Command^>
+echo       ^<Arguments^>"%SCRIPT_PATH%" --headless^</Arguments^>
+echo       ^<WorkingDirectory^>%~dp0^</WorkingDirectory^>
+echo     ^</Exec^>
+echo   ^</Actions^>
+echo ^</Task^>
+) > "%XML_JUEVES%"
 
-REM Crear tarea para Viernes (día 5)  
-schtasks /create /tn "%TASK_NAME%-Viernes" /tr "node \"%SCRIPT_PATH%\" --headless" /sc weekly /d FRI /st 05:51 /f
+REM Generar XML para Viernes con WakeToRun
+(
+echo ^<?xml version="1.0" encoding="UTF-16"?^>
+echo ^<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task"^>
+echo   ^<Triggers^>
+echo     ^<CalendarTrigger^>
+echo       ^<StartBoundary^>2026-01-01T05:51:00^</StartBoundary^>
+echo       ^<Enabled^>true^</Enabled^>
+echo       ^<ScheduleByWeek^>
+echo         ^<DaysOfWeek^>^<Friday /^>^</DaysOfWeek^>
+echo         ^<WeeksInterval^>1^</WeeksInterval^>
+echo       ^</ScheduleByWeek^>
+echo     ^</CalendarTrigger^>
+echo   ^</Triggers^>
+echo   ^<Settings^>
+echo     ^<AllowStartOnDemand^>true^</AllowStartOnDemand^>
+echo     ^<WakeToRun^>true^</WakeToRun^>
+echo     ^<ExecutionTimeLimit^>PT10M^</ExecutionTimeLimit^>
+echo     ^<AllowHardTerminate^>true^</AllowHardTerminate^>
+echo   ^</Settings^>
+echo   ^<Actions^>
+echo     ^<Exec^>
+echo       ^<Command^>node^</Command^>
+echo       ^<Arguments^>"%SCRIPT_PATH%" --headless^</Arguments^>
+echo       ^<WorkingDirectory^>%~dp0^</WorkingDirectory^>
+echo     ^</Exec^>
+echo   ^</Actions^>
+echo ^</Task^>
+) > "%XML_VIERNES%"
+
+REM Importar tareas con XML (permite WakeToRun)
+schtasks /create /tn "%TASK_NAME%-Jueves" /xml "%XML_JUEVES%" /f
+schtasks /create /tn "%TASK_NAME%-Viernes" /xml "%XML_VIERNES%" /f
+
+REM Limpiar XMLs temporales
+del "%XML_JUEVES%" 2>nul
+del "%XML_VIERNES%" 2>nul
 
 echo.
+echo ============================================
 echo ✅ Tareas creadas exitosamente!
-echo    - %TASK_NAME%-Jueves (Jueves 5:51 AM)
+echo    - %TASK_NAME%-Jueves  (Jueves 5:51 AM)
 echo    - %TASK_NAME%-Viernes (Viernes 5:51 AM)
+echo    - Wake Timer: ACTIVADO
+echo ============================================
 echo.
-echo Para verificar: schtasks /query /tn "%TASK_NAME%-Jueves"
+echo ⚠️  IMPORTANTE: Para que el Wake Timer funcione:
+echo    1. La PC debe estar en SLEEP o HIBERNATE (no apagada)
+echo    2. En Opciones de Energia: Configuracion avanzada
+echo       -^> Suspender -^> Permitir temporizadores de reactivacion
+echo       -^> Establecer en "Habilitar"
+echo.
+echo Para verificar: schtasks /query /tn "%TASK_NAME%-Jueves" /v
 echo Para eliminar:  schtasks /delete /tn "%TASK_NAME%-Jueves" /f
+echo.
 pause
