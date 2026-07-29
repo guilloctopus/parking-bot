@@ -1,15 +1,17 @@
 /**
  * Cloudflare Worker - Telegram Bot Webhook para Reserva de Parqueo
  * 
- * Comandos disponibles:
- *   /reservar  - Dispara una reserva inmediata via GitHub Actions
- *   /status    - Muestra el estado del último run
- *   /help      - Muestra ayuda
+ * Dispara GitHub Actions para hacer la reserva (via Playwright).
  * 
- * Variables de entorno requeridas (Cloudflare Secrets):
- *   TELEGRAM_BOT_TOKEN  - Token del bot de Telegram
- *   GITHUB_TOKEN        - PAT de GitHub con permiso 'repo'
- *   ALLOWED_CHAT_ID     - Tu chat ID (para que solo vos puedas usarlo)
+ * Comandos:
+ *   /reservar - Dispara reserva inmediata via GitHub Actions
+ *   /status   - Muestra estado del último run
+ *   /help     - Muestra ayuda
+ * 
+ * Variables de entorno (Cloudflare Secrets):
+ *   TELEGRAM_BOT_TOKEN - Token del bot de Telegram
+ *   GITHUB_TOKEN       - PAT de GitHub (classic) con permisos repo + workflow
+ *   ALLOWED_CHAT_ID    - Chat ID autorizado
  */
 
 export default {
@@ -25,37 +27,44 @@ export default {
     }
 
     const chatId = update.message.chat.id.toString();
-    const text = update.message.text.trim();
+    const text = update.message.text.trim().split('@')[0];
 
-    // Solo permitir tu chat ID
     if (chatId !== env.ALLOWED_CHAT_ID) {
       await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, '⛔ No autorizado.');
       return new Response('OK', { status: 200 });
     }
 
-    if (text === '/reservar' || text === '/reservar@ParkingBACBot') {
-      await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, '⏳ Disparando reserva de parqueo...');
-      
-      const result = await triggerGitHubAction(env.GITHUB_TOKEN);
-      
-      if (result.ok) {
-        await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, '✅ Workflow disparado! Recibirás notificación cuando termine.');
-      } else {
-        await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, `❌ Error disparando workflow: ${result.error}`);
-      }
-    } else if (text === '/status' || text === '/status@ParkingBACBot') {
-      const status = await getLastRunStatus(env.GITHUB_TOKEN);
-      await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, status);
-    } else if (text === '/help' || text === '/start' || text === '/help@ParkingBACBot') {
-      await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, 
-        '🚗 <b>Bot de Reserva de Parqueo</b>\n\n' +
-        '📋 Comandos:\n' +
-        '/reservar - Hacer reserva ahora\n' +
-        '/status - Ver último estado\n' +
-        '/help - Mostrar esta ayuda\n\n' +
-        '⏰ También corre automáticamente:\n' +
-        'Mié, Jue, Vie a las 5:51 AM'
-      );
+    switch (text) {
+      case '/reservar':
+        await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, '⏳ Disparando reserva de parqueo...');
+        const result = await triggerGitHubAction(env.GITHUB_TOKEN);
+        if (result.ok) {
+          await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, '✅ Workflow disparado! Recibirás notificación cuando termine.');
+        } else {
+          await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, `❌ Error disparando workflow: ${result.error}`);
+        }
+        break;
+
+      case '/status':
+        const status = await getLastRunStatus(env.GITHUB_TOKEN);
+        await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, status);
+        break;
+
+      case '/start':
+      case '/help':
+        await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId,
+          '🚗 <b>Bot de Reserva de Parqueo</b>\n\n' +
+          '📋 Comandos:\n' +
+          '/reservar - Hacer reserva ahora\n' +
+          '/status - Ver último estado\n' +
+          '/help - Mostrar esta ayuda\n\n' +
+          '⏰ También corre automáticamente:\n' +
+          'Mié, Jue, Vie a las 5:51 AM'
+        );
+        break;
+
+      default:
+        await sendTelegram(env.TELEGRAM_BOT_TOKEN, chatId, '❓ Comando no reconocido. Usá /help');
     }
 
     return new Response('OK', { status: 200 });
@@ -77,8 +86,8 @@ async function triggerGitHubAction(githubToken) {
       {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${githubToken}`,
-          Accept: 'application/vnd.github+json',
+          'Authorization': `token ${githubToken}`,
+          'Accept': 'application/vnd.github+json',
           'User-Agent': 'parking-bot-telegram',
         },
         body: JSON.stringify({ ref: 'main' }),
@@ -102,8 +111,8 @@ async function getLastRunStatus(githubToken) {
       'https://api.github.com/repos/guilloctopus/parking-bot/actions/runs?per_page=1',
       {
         headers: {
-          Authorization: `Bearer ${githubToken}`,
-          Accept: 'application/vnd.github+json',
+          'Authorization': `token ${githubToken}`,
+          'Accept': 'application/vnd.github+json',
           'User-Agent': 'parking-bot-telegram',
         },
       }
