@@ -1,0 +1,42 @@
+name: Reserva Parqueo Automática
+
+on:
+  schedule:
+    # Miércoles, Jueves y Viernes a las 11:51 UTC (5:51 AM Costa Rica, UTC-6)
+    - cron: '51 11 * * 3,4,5'
+  workflow_dispatch: # Permite ejecución manual para pruebas
+
+jobs:
+  reservar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Instalar Playwright Chromium
+        run: npx playwright install chromium --with-deps
+
+      - name: Ejecutar bot de reserva
+        env:
+          PARSO_EMAIL: ${{ secrets.PARSO_EMAIL }}
+          PARSO_PASSWORD: ${{ secrets.PARSO_PASSWORD }}
+        run: node reservar-parqueo.js --headless
+
+      - name: Guardar screenshots (si hay error)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ github.run_id }}
+          path: screenshots/
+          retention-days: 7
+          if-no-files-found: ignore

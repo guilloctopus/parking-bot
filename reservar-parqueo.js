@@ -284,10 +284,12 @@ async function main() {
   console.log(`🖥️ Modo: ${CONFIG.headless ? 'headless' : 'con ventana visible'}`);
   console.log('---');
 
+  const isCI = process.env.CI === 'true' || process.env.GITHUB_ACTIONS === 'true';
+  
   const browser = await chromium.launch({
-    channel: 'chrome',
-    headless: CONFIG.headless,
-    slowMo: 500,
+    channel: isCI ? undefined : 'chrome', // En CI usa Playwright Chromium, en local usa Chrome del sistema
+    headless: CONFIG.headless || isCI,
+    slowMo: isCI ? 200 : 500,
   });
 
   const context = await browser.newContext({
