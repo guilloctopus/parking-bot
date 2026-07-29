@@ -20,6 +20,7 @@ require('dotenv').config();
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
+const https = require('https');
 
 // Calcular la fecha objetivo: mismo día de la semana, próxima semana (+7 días)
 function getFechaObjetivo() {
@@ -40,6 +41,10 @@ const CONFIG = {
   screenshotsDir: path.join(__dirname, 'screenshots'),
   headless: process.argv.includes('--headless'),
   timeout: 30000,
+  telegram: {
+    botToken: process.env.TELEGRAM_BOT_TOKEN || '8730394204:AAF4toeL4bFVFSd-VLDI8xDGqiRc-GpH9JY',
+    chatId: process.env.TELEGRAM_CHAT_ID || '577807881',
+  },
 };
 
 async function takeScreenshot(page, name) {
@@ -270,6 +275,33 @@ async function paso3Confirmar(page) {
   }
 }
 
+async function enviarTelegram(mensaje) {
+  const url = `https://api.telegram.org/bot${CONFIG.telegram.botToken}/sendMessage`;
+  const body = JSON.stringify({
+    chat_id: CONFIG.telegram.chatId,
+    text: mensaje,
+    parse_mode: 'HTML',
+  });
+
+  return new Promise((resolve) => {
+    const req = https.request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' } }, (res) => {
+      let data = '';
+      res.on('data', (chunk) => data += chunk);
+      res.on('end', () => {
+        if (res.statusCode === 200) {
+          console.log('📱 Notificación Telegram enviada');
+        } else {
+          console.log('⚠️ Error enviando Telegram:', data);
+        }
+        resolve();
+      });
+    });
+    req.on('error', (e) => { console.log('⚠️ Error Telegram:', e.message); resolve(); });
+    req.write(body);
+    req.end();
+  });
+}
+
 async function main() {
   if (!CONFIG.email || !CONFIG.password) {
     console.error('❌ Falta configurar PARSO_EMAIL y PARSO_PASSWORD en el archivo .env');
@@ -308,13 +340,17 @@ async function main() {
     const formularioOk = await paso2Formulario(page);
     if (formularioOk !== false) {
       await paso3Confirmar(page);
+      const msg = `🚗 ¡Reserva realizada!\n📅 ${CONFIG.fechaObjetivo.toLocaleDateString('es-CR')}\n🅿️ Parqueo reservado exitosamente`;
       console.log('\n🎉 ¡Todo listo! Parqueo reservado para ' + CONFIG.fechaObjetivo.toLocaleDateString('es-CR'));
+      await enviarTelegram(msg);
     } else {
       console.log('\n⚠️ No se pudo completar la reserva. Revisa screenshots.');
+      await enviarTelegram('❌ No se pudo completar la reserva de parqueo. Revisa GitHub Actions.');
     }
   } catch (error) {
     console.error('❌ Error inesperado:', error.message);
     await takeScreenshot(page, 'ERROR');
+    await enviarTelegram(`❌ Error en reserva de parqueo: ${error.message}`);
   } finally {
     await browser.close();
   }
