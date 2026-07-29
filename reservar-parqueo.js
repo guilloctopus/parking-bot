@@ -221,8 +221,8 @@ async function paso2Formulario(page) {
         const opcion = opciones.nth(i);
         const texto = await opcion.textContent();
         
-        // Verificar que no tenga "0 Espacios disponibles"
-        if (texto && texto.includes('0 Espacios disponibles')) {
+        // Verificar que no tenga "0 Espacios disponibles" (usar regex para match exacto del número)
+        if (texto && /- 0 Espacios disponibles/i.test(texto)) {
           console.log(`   ⚠️ "${texto.trim()}" → sin disponibilidad, saltando`);
           continue;
         }
