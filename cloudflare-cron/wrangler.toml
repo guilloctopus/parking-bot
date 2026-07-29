@@ -1,0 +1,7 @@
+name = "parking-bot-cron"
+main = "worker.js"
+compatibility_date = "2024-01-01"
+
+# Cron: 5:51 AM y 6:00 AM Costa Rica (UTC-6) = 11:51 y 12:00 UTC
+[triggers]
+crons = ["51 11 * * 3-5", "0 12 * * 3-5"]
