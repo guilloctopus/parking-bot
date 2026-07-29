@@ -4,6 +4,8 @@ on:
   schedule:
     # Miércoles, Jueves y Viernes a las 11:51 UTC (5:51 AM Costa Rica, UTC-6)
     - cron: '51 11 * * 3,4,5'
+    # Reintento a las 12:00 UTC (6:00 AM Costa Rica) por si falla el primero
+    - cron: '0 12 * * 3,4,5'
   workflow_dispatch: # Permite ejecución manual para pruebas
 
 jobs:
@@ -15,25 +17,51 @@ jobs:
       - name: Checkout código
         uses: actions/checkout@v4
 
+      - name: Verificar si ya hubo éxito hoy
+        id: check_previous
+        if: github.event.schedule == '0 12 * * 3,4,5'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const runs = await github.rest.actions.listWorkflowRuns({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'reservar-parqueo.yml',
+              status: 'success',
+              per_page: 1,
+              created: `>=${new Date().toISOString().split('T')[0]}`
+            });
+            if (runs.data.total_count > 0) {
+              core.setOutput('skip', 'true');
+              console.log('Ya hubo una ejecución exitosa hoy, saltando reintento.');
+            } else {
+              core.setOutput('skip', 'false');
+              console.log('No hubo éxito previo hoy, reintentando...');
+            }
+
       - name: Setup Node.js
+        if: steps.check_previous.outputs.skip != 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
       - name: Instalar dependencias
+        if: steps.check_previous.outputs.skip != 'true'
         run: npm ci
 
       - name: Instalar Playwright Chromium
+        if: steps.check_previous.outputs.skip != 'true'
         run: npx playwright install chromium --with-deps
 
       - name: Ejecutar bot de reserva
+        if: steps.check_previous.outputs.skip != 'true'
         env:
           PARSO_EMAIL: ${{ secrets.PARSO_EMAIL }}
           PARSO_PASSWORD: ${{ secrets.PARSO_PASSWORD }}
         run: node reservar-parqueo.js --headless
 
       - name: Guardar screenshots (si hay error)
-        if: always()
+        if: always() && steps.check_previous.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: screenshots-${{ github.run_id }}
